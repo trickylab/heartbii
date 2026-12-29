@@ -1,0 +1,41 @@
+# Copy this file to ~/.config/heartbii/config.toml to change these settings.
+# "off", "always" (never sleep) or "agents" (awake only while an agent below works).
+mode = "agents"
+# Stay awake with the lid closed.
+lid = false
+# Keep the display on.
+display = false
+# Minutes without work before an agent counts as idle.
+idle_minutes = 5
+# Battery percent at or below which sleep is allowed.
+battery_floor = 20
+
+[[agent]]
+name = "opencode"
+watch = ["~/.local/share/opencode/opencode.db", "~/.local/share/opencode/opencode.db-wal"]
+process = "opencode"
+enabled = true
+
+[[agent]]
+name = "Claude Code"
+watch = ["~/.claude/projects"]
+process = "claude"
+enabled = true
+
+[[agent]]
+name = "pi"
+watch = ["~/.pi/agent/sessions"]
+process = "pi"
+enabled = true
+
+[[agent]]
+name = "agy"
+watch = ["~/.gemini/antigravity-cli/conversations"]
+process = "agy"
+enabled = true
+
+[[agent]]
+name = "Codex"
+watch = ["~/.codex/sessions"]
+process = "codex"
+enabled = false
