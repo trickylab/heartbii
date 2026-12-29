@@ -67,7 +67,7 @@ impl Panel {
         y += 42.0;
 
         page.title("Agents", 16.0, y, 120.0, 22.0, 13.0);
-        page.button("Edit…", EDIT, W - 12.0, y, 62.0, 22.0, true);
+        page.button("Edit…", EDIT, rect(W - 74.0, y, 62.0, 22.0), true);
         y += 28.0;
         let limit = cfg.idle_minutes.saturating_mul(60);
         let mut found: Vec<usize> = (0..cfg.agent.len())
@@ -133,19 +133,18 @@ impl Panel {
         y += 8.0;
         page.line(16.0, y, W - 32.0);
         y += 9.0;
-        let mut limit = |name: &str, value: f64, min: f64, max: f64, tag: isize| {
+        let mut limit = |name: &str, value: f64, range: (f64, f64), tag: isize| {
             page.text(name, 16.0, y, 130.0, ROW, 13.0);
-            page.slider(name, value, min, max, tag, 150.0, y, 118.0, ROW);
+            page.slider(name, value, range, tag, rect(150.0, y, 118.0, ROW));
             let text = page.note("", 272.0, y, right - 272.0, ROW, true);
             y += ROW;
             text
         };
-        let idle = limit("Idle after", cfg.idle_minutes as f64, 1.0, 30.0, IDLE);
+        let idle = limit("Idle after", cfg.idle_minutes as f64, (1.0, 30.0), IDLE);
         let floor = limit(
             "Release at battery",
             cfg.battery_floor as f64,
-            0.0,
-            50.0,
+            (0.0, 50.0),
             FLOOR,
         );
 
@@ -153,7 +152,7 @@ impl Panel {
         page.line(16.0, y, W - 32.0);
         y += 10.0;
         let foot = page.note("", 16.0, y, 220.0, 22.0, false);
-        page.button("Quit", QUIT, W - 12.0, y, 58.0, 22.0, true);
+        page.button("Quit", QUIT, rect(W - 70.0, y, 58.0, 22.0), true);
         y += 34.0;
 
         let size = NSSize::new(W, y);

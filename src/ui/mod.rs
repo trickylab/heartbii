@@ -1,8 +1,10 @@
 //! The windows of the app, in AppKit. Views are placed by hand in flipped views.
 
+pub mod agents;
 pub mod panel;
 
 use crate::types::{Mode, Snapshot};
+use agents::List;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
@@ -27,6 +29,8 @@ pub enum Msg {
     Edit,
     Quit,
     PanelClosed,
+    /// Something in the Agents window.
+    List(agents::List),
 }
 
 const MODE: isize = 1;
@@ -36,6 +40,13 @@ const IDLE: isize = 4;
 const FLOOR: isize = 5;
 const EDIT: isize = 6;
 const QUIT: isize = 7;
+const FILTER: isize = 8;
+const NEW: isize = 9;
+const SAVE: isize = 10;
+const CANCEL: isize = 11;
+const REMOVE: isize = 12;
+const CHOOSE: isize = 13;
+const SEARCH: isize = 14;
 /// Plus the index of the agent.
 const AGENT: isize = 100;
 
@@ -68,6 +79,12 @@ define_class!(
                 FLOOR => Msg::Floor((sender.doubleValue() / 5.0).round() as u8 * 5),
                 EDIT => Msg::Edit,
                 QUIT => Msg::Quit,
+                FILTER | SEARCH => Msg::List(List::Search),
+                NEW => Msg::List(List::New),
+                SAVE => Msg::List(List::Save),
+                CANCEL => Msg::List(List::Cancel),
+                REMOVE => Msg::List(List::Remove),
+                CHOOSE => Msg::List(List::Choose),
                 tag if tag >= AGENT => Msg::Agent((tag - AGENT) as usize, on()),
                 _ => return,
             };
@@ -242,26 +259,17 @@ impl<'a> Page<'a> {
         switch
     }
 
-    fn button(
-        &self,
-        s: &str,
-        tag: isize,
-        right: f64,
-        y: f64,
-        w: f64,
-        row: f64,
-        small: bool,
-    ) -> Retained<NSButton> {
-        let button = unsafe {
-            NSButton::buttonWithTitle_target_action(&NSString::from_str(s), None, None, self.mtm)
-        };
+    fn button(&self, s: &str, tag: isize, r: NSRect, small: bool) -> Retained<NSButton> {
+        let title = NSString::from_str(s);
+        let button =
+            unsafe { NSButton::buttonWithTitle_target_action(&title, None, None, self.mtm) };
         button.setBezelStyle(NSBezelStyle::Push);
         if small {
             button.setControlSize(NSControlSize::Small);
             button.setFont(Some(&font(11.0, false)));
         }
         self.wire(&button, tag, s);
-        self.put(&button, right - w, y, w, row);
+        self.put(&button, r.origin.x, r.origin.y, r.size.width, r.size.height);
         button
     }
 
@@ -300,13 +308,9 @@ impl<'a> Page<'a> {
         &self,
         name: &str,
         value: f64,
-        min: f64,
-        max: f64,
+        (min, max): (f64, f64),
         tag: isize,
-        x: f64,
-        y: f64,
-        w: f64,
-        row: f64,
+        r: NSRect,
     ) -> Retained<NSSlider> {
         let slider = unsafe {
             NSSlider::sliderWithValue_minValue_maxValue_target_action(
@@ -315,7 +319,7 @@ impl<'a> Page<'a> {
         };
         slider.setControlSize(NSControlSize::Small);
         self.wire(&slider, tag, name);
-        self.put(&slider, x, y, w, row);
+        self.put(&slider, r.origin.x, r.origin.y, r.size.width, r.size.height);
         slider
     }
 

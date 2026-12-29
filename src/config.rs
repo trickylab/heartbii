@@ -39,6 +39,14 @@ pub fn defaults() -> Config {
     toml::from_str(include_str!("default.toml")).expect("built-in config must be valid")
 }
 
+/// The built-in settings of the agent with this name.
+pub fn built_in(name: &str) -> Option<AgentCfg> {
+    defaults()
+        .agent
+        .into_iter()
+        .find(|agent| agent.name == name)
+}
+
 pub fn parse(text: &str) -> Result<Config, String> {
     let file: File = toml::from_str(text).map_err(|error| error.to_string())?;
     let mut config = defaults();

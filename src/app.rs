@@ -4,6 +4,7 @@ use crate::lid;
 use crate::policy;
 use crate::probe::Prober;
 use crate::types::{Config, Decision, Snapshot};
+use crate::ui::agents::{Agents, List, Outcome};
 use crate::ui::panel::{Panel, View};
 use crate::ui::{Msg, Target, MODES};
 use objc2::MainThreadMarker;
@@ -13,7 +14,10 @@ use std::time::{Duration, Instant};
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
-use tray_icon::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
+use tray_icon::menu::{
+    CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+};
 use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
 /// A request for one look at the agents.
@@ -82,6 +86,11 @@ pub fn run(mut cfg: Config, mut error: Option<String>) -> ! {
     add(&PredefinedMenuItem::separator());
     add(&quit);
 
+    // Without a main menu, Cmd+C, Cmd+V and the like do nothing in a text field.
+    let find = MenuItem::new("Find", true, shortcut(Code::KeyF));
+    let quit_key = MenuItem::new("Quit heartbii", true, shortcut(Code::KeyQ));
+    let bar = main_menu(&find, &quit_key);
+
     let mut guard = Command::new(std::env::current_exe().expect("own executable path"));
     guard.args(["lid", "hold"]);
     let mut hold = Some(Hold::new(guard, |on| {
@@ -99,7 +108,8 @@ pub fn run(mut cfg: Config, mut error: Option<String>) -> ! {
     let mut panel: Option<Panel> = None;
     let mut panel_closed = Instant::now() - Duration::from_secs(1);
     let mut snap: Option<Snapshot> = None;
-    let version = 0u64;
+    let mut version = 0u64;
+    let mut agents: Option<Agents> = None;
     let (mut awake, mut text) = (false, String::from("Starting"));
     let mut next_look = Instant::now();
 
@@ -108,6 +118,7 @@ pub fn run(mut cfg: Config, mut error: Option<String>) -> ! {
         match event {
             // AppKit allows a status item only once the loop runs.
             Event::NewEvents(StartCause::Init) => {
+                bar.init_for_nsapp();
                 match TrayIconBuilder::new()
                     .with_menu(Box::new(menu.clone()))
                     .with_menu_on_left_click(false)
@@ -130,12 +141,23 @@ pub fn run(mut cfg: Config, mut error: Option<String>) -> ! {
                 Msg::Seen(seen, new) if seen == version => {
                     #[cfg(debug_assertions)]
                     if snap.is_none() && std::env::var_os("HEARTBII_OPEN").is_some() {
-                        let _ = target_proxy(&target).send_event(Msg::Icon);
+                        let _ = target_proxy(&target).send_event(
+                            if std::env::var("HEARTBII_OPEN").as_deref() == Ok("agents") {
+                                Msg::Edit
+                            } else {
+                                Msg::Icon
+                            },
+                        );
                     }
                     snap = Some(new);
                 }
                 Msg::Seen(..) => next_look = Instant::now(),
-                Msg::Menu(click) if click.id() == quit.id() => {
+                Msg::Menu(click) if click.id() == find.id() => {
+                    if let Some(open) = &agents {
+                        open.find();
+                    }
+                }
+                Msg::Menu(click) if click.id() == quit.id() || click.id() == quit_key.id() => {
                     // Dropping the hold stops caffeinate and lets the guard clear the lid flag.
                     hold.take();
                     *control_flow = ControlFlow::Exit;
@@ -206,7 +228,30 @@ pub fn run(mut cfg: Config, mut error: Option<String>) -> ! {
                         agent.enabled = on;
                     }
                 }
-                Msg::Edit => {}
+                Msg::Edit => {
+                    if let Some(open) = &panel {
+                        open.close();
+                    }
+                    match &agents {
+                        Some(open) => open.focus(mtm),
+                        None => agents = Some(Agents::open(&target, mtm)),
+                    }
+                    next_look = Instant::now();
+                }
+                Msg::List(List::Closed) => agents = None,
+                Msg::List(msg) => {
+                    let outcome = agents.as_mut().map(|open| open.handle(msg, &mut cfg));
+                    if let Some(Outcome::Changed { removed }) = outcome {
+                        // A look made with the old list no longer lines up with this one.
+                        version += 1;
+                        if let (Some(index), Some(snap)) = (removed, &mut snap) {
+                            if index < snap.agents.len() {
+                                snap.agents.remove(index);
+                            }
+                        }
+                        changed = true;
+                    }
+                }
             },
             _ => return,
         }
@@ -244,13 +289,25 @@ pub fn run(mut cfg: Config, mut error: Option<String>) -> ! {
                 }
             }
         }
+        if let Some(agents) = &mut agents {
+            agents.update(&cfg, snap.as_ref(), error.as_deref());
+            #[cfg(debug_assertions)]
+            if let Ok(path) = std::env::var("HEARTBII_SHOT") {
+                agents.shot(&path);
+            }
+        }
         if Instant::now() >= next_look {
             let _ = looks.send(Look {
                 cfg: cfg.clone(),
                 version,
-                all: panel.is_some(),
+                all: panel.is_some() || agents.is_some(),
             });
-            next_look = Instant::now() + Duration::from_secs(if panel.is_some() { 2 } else { 10 });
+            next_look = Instant::now()
+                + Duration::from_secs(if panel.is_some() || agents.is_some() {
+                    2
+                } else {
+                    10
+                });
         }
         *control_flow = ControlFlow::WaitUntil(next_look);
     })
@@ -260,6 +317,32 @@ pub fn run(mut cfg: Config, mut error: Option<String>) -> ! {
 fn target_proxy(target: &Target) -> &EventLoopProxy<Msg> {
     use objc2::DefinedClass;
     target.ivars()
+}
+
+fn shortcut(key: Code) -> Option<Accelerator> {
+    Some(Accelerator::new(Modifiers::META, key))
+}
+
+fn main_menu(find: &MenuItem, quit: &MenuItem) -> Menu {
+    let app = Submenu::new("heartbii", true);
+    let _ = app.append(quit);
+    let edit = Submenu::new("Edit", true);
+    let _ = edit.append_items(&[
+        &PredefinedMenuItem::undo(None),
+        &PredefinedMenuItem::redo(None),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::cut(None),
+        &PredefinedMenuItem::copy(None),
+        &PredefinedMenuItem::paste(None),
+        &PredefinedMenuItem::select_all(None),
+        &PredefinedMenuItem::separator(),
+        find,
+    ]);
+    let window = Submenu::new("Window", true);
+    let _ = window.append(&PredefinedMenuItem::close_window(None));
+    let menu = Menu::new();
+    let _ = menu.append_items(&[&app, &edit, &window]);
+    menu
 }
 
 /// What the menu shows: a hold that failed must not look like a hold.
