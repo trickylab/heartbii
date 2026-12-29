@@ -4,8 +4,9 @@
 
 Start a long agent run and walk away. heartbii is a macOS menu bar app that holds
 the Mac awake while a coding agent is working, and gives sleep back when the work
-ends. It can also hold the Mac awake with the lid closed. It comes with settings
-for opencode, Claude Code, pi, agy and Codex, and you can add your own.
+ends. It can also hold the Mac awake with the lid closed. It knows 21 agents,
+among them opencode, Claude Code, Codex, Gemini CLI and Cursor CLI, and you can
+add your own.
 
 The name is a play on *heartbeat*: the icon is a pulse line, and a heartbeat is
 also the signal a process sends to say that it is still alive.
@@ -35,12 +36,12 @@ also the signal a process sends to say that it is still alive.
 
 ## Why heartbii?
 
-- **It follows your agents.** A plain keep-awake tool holds the Mac awake until you switch it off. heartbii holds it only while a ticked agent shows work, and for 5 minutes after.
-- **Lid closed too.** One menu item keeps the Mac awake with the lid closed, with no admin password and no helper that runs as root.
+- **It follows your agents.** A plain keep-awake tool holds the Mac awake until you switch it off. heartbii holds it only while an agent that is switched on shows work, and for 5 minutes after.
+- **Lid closed too.** One switch keeps the Mac awake with the lid closed, with no admin password and no helper that runs as root.
 - **It gives up before the battery does.** On battery at 20% or less, or when the Mac runs hot, it lets the Mac sleep.
-- **It says why.** The first line of the menu names the reason, for example `Awake: opencode working, 12s ago`.
+- **It says why.** The panel names the reason, for example `opencode working, 12s ago`, and shows the state of each agent.
 - **It stays out of your files.** It reads file times, never file contents, and it makes no network connections.
-- **It is small.** One 2 MB binary with no window and no Dock icon. It checks every 10 seconds.
+- **It is small.** One 1.4 MB binary, native AppKit, no Dock icon. It uses about 13 MB of memory in the menu bar and about 29 MB with a window open. It checks every 10 seconds.
 
 ## Status
 
@@ -50,14 +51,14 @@ Checked on that Mac:
 
 - The Mac stays awake while opencode works. The hold shows up in `pmset -g assertions`.
 - With **Stay awake with lid closed** on, the Mac stays awake with the lid closed on battery. This was tested for 7 seconds. With the option off, the Mac sleeps at once.
-- On low battery, heartbii drops the hold. This was seen at 11%, with `Sleep allowed: battery at 11%` in the menu.
+- On low battery, heartbii drops the hold. This was seen at 11%, with `Sleep allowed: battery at 11%` as the reason.
 - After `kill -9`, both helper processes exit within 3 seconds.
 
 Not checked yet:
 
 - The Mac going to sleep by itself after the agents go idle.
 - The lid closed for longer than 7 seconds, and connecting or disconnecting the charger or a display while the lid is closed.
-- Detection of Claude Code, pi, agy and Codex. Their folders are a best guess from one Mac.
+- Detection of every agent except opencode. Their folders and process names come from documentation and package files, not from a test.
 - The heat limit under real heat.
 
 ## Requirements
@@ -77,7 +78,7 @@ open /Applications/heartbii.app
 
 The app is signed ad hoc and is not notarized, so build it on the Mac that will run it.
 
-To update, quit heartbii from its menu and run the same three commands again.
+To update, quit heartbii and run the same three commands again.
 
 To start it at login, open System Settings, search for "Login Items", and add `/Applications/heartbii.app`.
 
@@ -89,109 +90,123 @@ alias heartbii=/Applications/heartbii.app/Contents/MacOS/heartbii
 
 ## Usage
 
-### The menu
+### The panel
 
-```
-  Awake: opencode working, 12s ago
-  ──────────────────────────────────
-  Mode
-    Off
-    Always awake
-  ✓ Awake while agents work
-  Agents
-  ✓ opencode
-  ✓ Claude Code
-  ✓ pi
-  ✓ agy
-    Codex
-  ──────────────────────────────────
-    Stay awake with lid closed
-    Keep display on
-  ──────────────────────────────────
-    Quit
-```
+Click the menu bar icon to open the panel:
 
-- **Off**: heartbii does nothing.
-- **Always awake**: the Mac does not sleep from inactivity.
-- **Awake while agents work**: the Mac stays awake while a ticked agent works, and for 5 minutes after it stops.
-- **Agents**: untick an agent and heartbii ignores it.
+- **The top card** says whether heartbii holds the Mac awake, and why. Red means holding, gray means the Mac may sleep, orange means a problem.
+- **Mode**
+  - **Off**: heartbii does nothing.
+  - **Always**: the Mac does not sleep from inactivity.
+  - **Agents**: the Mac stays awake while an agent that is switched on works, and for 5 minutes after it stops.
+- **Agents**: the agents found on this Mac, each with its state and a switch. heartbii ignores an agent that is switched off. The panel lists up to 8; **Edit…** shows them all.
 - **Stay awake with lid closed**: applies only while heartbii is holding the Mac awake. See [Lid closed](#lid-closed).
 - **Keep display on**: also stops the display from sleeping. Without it, the display can turn off and lock while the Mac stays awake and the agent keeps working.
+- **Idle after**: minutes without work before an agent counts as idle.
+- **Release at battery**: on battery at or below this percent, the Mac may sleep.
 
-Menu choices last until you quit. To change what heartbii starts with, see [Configuration](#configuration).
+Every change is saved at once. Right-click the icon for a short menu with the status, the mode and **Quit**.
+
+### The Agents window
+
+**Edit…** in the panel opens a window with every agent heartbii knows.
+
+- **Search** by agent name or process name. Cmd+F goes back to the search field.
+- **Filter** by all agents, the ones on this Mac, or the ones that are switched on.
+- **Edit** the watched files and folders, and the process name. **Reset to Built-in** brings back the original values of a built-in agent.
+- **Add** an agent of your own. When a search finds nothing, one click adds an agent with that name. An agent you added can be deleted; a built-in one can only be switched off.
+
+An agent is listed under **On this Mac** when one of its watched paths exists, or when its command is in a common install folder.
 
 ### The icon
 
 A tall heartbeat spike means heartbii is holding the Mac awake. A small resting beat means the Mac may sleep.
 
-heartbii checks every 10 seconds and after each menu click. After you start an agent, wait for the tall spike before you close the lid.
+heartbii checks every 10 seconds, every 2 seconds while a window is open, and after each change. After you start an agent, wait for the tall spike before you close the lid.
 
-### The first line
+### The status line
 
-| First line | Meaning |
+The right-click menu and `heartbii status` show one of these lines. The panel shows the same reason in its top card.
+
+| Line | Meaning |
 | --- | --- |
 | `Awake: opencode working, 12s ago` | That agent showed work 12 seconds ago. |
-| `Awake: always on` | The mode is **Always awake**. |
-| `Sleep allowed: agents idle` | No ticked agent showed work in the last 5 minutes. |
+| `Awake: always on` | The mode is **Always**. |
+| `Sleep allowed: agents idle` | No agent that is switched on showed work in the last 5 minutes. |
 | `Sleep allowed: battery at 18%` | The Mac is on battery at 20% or less. |
 | `Sleep allowed: Mac is hot` | macOS reports heavy thermal pressure. |
 | `Off` | The mode is **Off**. |
 | `Problem: ...` | heartbii could not hold the Mac awake, or could not set or clear the lid flag. The icon shows the resting beat. Do not close the lid. |
 | `... (battery level unknown)`<br>`... (heat level unknown)` | That reading failed. heartbii keeps holding the Mac awake, but that safety limit is off until the reading works again. |
 
-A second line, `Config error, using defaults (see README)`, means the settings file could not be used. `heartbii status` prints the reason.
+An orange line in the panel means that the settings file could not be read or saved. Point at it to read all of it, or run `heartbii status`.
 
 ## Agents
 
-| Agent | Watched files or folders | Process name | Ticked at start |
+| Agent | Watched files or folders | Process name | At first start |
 | --- | --- | --- | --- |
-| opencode | `~/.local/share/opencode/opencode.db`, `~/.local/share/opencode/opencode.db-wal` | `opencode` | yes |
-| Claude Code | `~/.claude/projects` | `claude` | yes |
-| pi | `~/.pi/agent/sessions` | `pi` | yes |
-| agy | `~/.gemini/antigravity-cli/conversations` | `agy` | yes |
-| Codex | `~/.codex/sessions` | `codex` | no |
+| opencode | `~/.local/share/opencode/opencode.db`, `~/.local/share/opencode/opencode.db-wal` | `opencode` | on |
+| Claude Code | `~/.claude/projects` | `claude` | on |
+| Codex | `~/.codex/sessions` | `codex` | on |
+| pi | `~/.pi/agent/sessions` | `pi` | on |
+| agy | `~/.gemini/antigravity-cli/conversations` | `agy` | on |
+| Gemini CLI | `~/.gemini/tmp` | `gemini` | on |
+| Copilot CLI | `~/.copilot/session-state` | `copilot` | on |
+| Cursor CLI | `~/.cursor/projects` | `cursor-agent` | on |
+| Factory Droid | `~/.factory/sessions` | `droid` | on |
+| Goose | `~/.local/share/goose/sessions` | `goose` | on |
+| Qwen Code | `~/.qwen/projects` | `qwen` | on |
+| Kilo | `~/.local/share/kilo/kilo.db`, `~/.local/share/kilo/kilo.db-wal` | `kilo` | on |
+| Kiro CLI | `~/.kiro/sessions/cli`, `~/Library/Application Support/kiro-cli` | `kiro-cli` | on |
+| Cline | `~/.cline/data/sessions` | `cline` | on |
+| Mistral Vibe | `~/.vibe/logs/session` | `vibe` | on |
+| Grok Build | `~/.grok/sessions`, `~/.grok/agent-host/sessions` | `grok` | on |
+| Amp | none, CPU only | `amp` | on |
+| Aider | none, CPU only | `aider` | on |
+| Crush | none, CPU only | `crush` | on |
+| Hermes | `~/.hermes/state.db`, `~/.hermes/state.db-wal`, `~/.hermes/sessions` | `hermes` | off |
+| OpenClaw | `~/.openclaw/agents` | `openclaw` | off |
 
-Only the opencode row has been seen to work. The other rows are a best guess.
+Only the opencode row has been seen to work. The others come from the documentation and package files of each tool. Hermes and OpenClaw start switched off, because they can run in the background all day and would then keep the Mac awake.
 
 An agent counts as working when one of these is true:
 
 - **Files.** Something under its watched files or folders changed in the last 5 minutes. Folders are read 4 levels deep, and names that start with a dot are skipped.
 - **CPU.** Its process and all the processes it started used 5% CPU or more, summed, at some check in the last 5 minutes. A process belongs to an agent when its program name, or the name of the script it runs, equals the process name.
 
-To add a harness, see the next section.
+To add an agent, use [the Agents window](#the-agents-window).
 
 ## Configuration
 
-heartbii reads `~/.config/heartbii/config.toml` when it starts. Without that file it uses the built-in settings in [`src/default.toml`](src/default.toml). To change a setting, copy that file and edit the copy:
+The panel and the Agents window write your settings to `~/.config/heartbii/config.toml`. You do not need to edit that file, but you can.
 
-```sh
-mkdir -p ~/.config/heartbii
-cp src/default.toml ~/.config/heartbii/config.toml
-```
+It holds only what differs from the built-in settings in [`src/default.toml`](src/default.toml), so new built-in agents appear after an update. Every key is optional:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `mode` | `"agents"` | The mode at start: `"off"`, `"always"` or `"agents"`. |
-| `lid` | `false` | Start with **Stay awake with lid closed** ticked. |
-| `display` | `false` | Start with **Keep display on** ticked. |
+| `mode` | `"agents"` | `"off"`, `"always"` or `"agents"`. |
+| `lid` | `false` | **Stay awake with lid closed**. |
+| `display` | `false` | **Keep display on**. |
 | `idle_minutes` | `5` | Minutes without work before an agent counts as idle. |
 | `battery_floor` | `20` | On battery, let the Mac sleep at or below this percent. |
 
-Each agent is one table:
+An `[[agent]]` table with the name of a built-in agent changes that agent. Any other name adds one:
 
 ```toml
 [[agent]]
-name = "My agent"                  # the name in the menu
+name = "pi"
+enabled = false                    # everything else stays built-in
+
+[[agent]]
+name = "My agent"
 watch = ["~/.my-agent/sessions"]   # files or folders that change while it works
-process = "my-agent"               # optional: its command name, for the CPU rule
-enabled = true                     # optional: ticked at start, default true
+process = "my-agent"               # its command name, for the CPU rule; "" for none
 ```
 
 Rules:
 
-- Your file replaces the built-in settings whole. Keep all five keys and every agent you want.
-- A missing key, an unknown key, a wrong value, or a file without any `[[agent]]` table is an error. heartbii then starts with the built-in settings and says so in the menu.
-- Restart heartbii to load a changed file.
+- An unknown key, a wrong value, or the same agent twice is an error. heartbii then uses the built-in settings and says so in the panel. It does not overwrite a file that it cannot read, so changes in the panel last until you quit.
+- Quit heartbii before you edit the file, and start it again after. Saving from the app drops your comments.
 - To read a file from another place, set `HEARTBII_CONFIG` to its path. This is for the command line: an app started from Finder or with `open` does not get the variables of your shell.
 
 ## Commands
@@ -204,23 +219,23 @@ heartbii lid off   # clear the lid flag by hand
 `heartbii status` prints one line per agent, then the battery and heat readings, then the decision. A shortened example:
 
 ```
-opencode     on  idle=Some(3) why=file file 3s, cpu 12.4%, 9 procs
-Codex        off idle=None why= cpu 0.0%, 0 procs
+opencode       on  idle=Some(3) why=file file 3s, cpu 12.4%, 9 procs
+Hermes         off idle=None why= cpu 0.0%, 0 procs
 battery=Discharging(55) thermal=Some(0)
 Awake: opencode working, 3s ago
 ```
 
-`idle` is the number of seconds since the agent last showed work, and `None` means no sign of it at all. `why` names the rule that gave that number: `file` or `cpu`. The command looks at every agent, also the ones that are not ticked.
+`idle` is the number of seconds since the agent last showed work, and `None` means no sign of it at all. `why` names the rule that gave that number: `file` or `cpu`. The command looks at every agent, also the ones that are switched off.
 
 Only one heartbii app runs at a time. A second start exits at once with `heartbii: already running`.
 
 ## Lid closed
 
-Closing the lid forces sleep, and an ordinary keep-awake hold cannot stop it. While heartbii is holding the Mac awake and **Stay awake with lid closed** is ticked, it sets a flag in the macOS kernel that turns lid sleep off. This needs no password.
+Closing the lid forces sleep, and an ordinary keep-awake hold cannot stop it. While heartbii is holding the Mac awake and **Stay awake with lid closed** is on, it sets a flag in the macOS kernel that turns lid sleep off. This needs no password.
 
 The flag has no owner: it stays set after the process that set it is gone. heartbii therefore clears it in three places:
 
-- when you untick the option, when the hold ends, and when you quit;
+- when you switch the option off, when the hold ends, and when you quit;
 - from a helper process, `heartbii lid hold`, which sets the flag again every second and clears it when heartbii is killed or crashes;
 - at the next start of heartbii.
 
@@ -229,12 +244,12 @@ When the hold ends while the lid is closed, heartbii clears the flag and macOS i
 Two exceptions:
 
 - heartbii does not clear the flag while an external display is connected. macOS sets the same flag for a docked Mac, and clearing it would put that Mac to sleep.
-- `heartbii lid off` changes nothing while the app runs. Untick the option in the menu.
+- `heartbii lid off` changes nothing while the app runs. Switch the option off in the panel.
 
 If the Mac still stays awake with the lid closed after heartbii is gone, run `heartbii lid off` or restart the Mac.
 
 > [!WARNING]
-> With **Always awake** and **Stay awake with lid closed**, a Mac in a closed bag can stay awake and get warm until the battery is down to 20%.
+> With **Always** and **Stay awake with lid closed**, a Mac in a closed bag can stay awake and get warm until the battery is down to 20%, or to the percent you set.
 
 ## How it works
 
@@ -253,17 +268,17 @@ The decision takes the first rule that matches:
 1. The mode is **Off**: sleep is allowed.
 2. macOS reports heavy thermal pressure or worse: sleep is allowed.
 3. The Mac is on battery at or below `battery_floor`: sleep is allowed.
-4. The mode is **Always awake**: hold.
-5. The mode is **Awake while agents work**: hold while at least one ticked agent showed work in the last `idle_minutes`.
+4. The mode is **Always**: hold.
+5. The mode is **Agents**: hold while at least one agent that is switched on showed work in the last `idle_minutes`.
 
 The hold is a `/usr/bin/caffeinate` child process that is tied to heartbii, so it ends when heartbii ends, also after a crash.
 
 ## Privacy and safety
 
 - heartbii reads the modification times of the watched files and folders. It reads no file contents, except its own settings file.
-- In **Awake while agents work** mode it lists the running processes with `ps` at each check. It keeps the process ids, the CPU share, the program name and the script name, and drops the rest of each command line. It stores and logs none of this.
+- In **Agents** mode, and while a window is open, it lists the running processes with `ps` at each check. It keeps the process ids, the CPU share, the program name and the script name, and drops the rest of each command line. It stores and logs none of this.
 - It makes no network connections.
-- It runs as you, never as root. The only file it writes is an empty lock file, `~/Library/Application Support/heartbii/heartbii.lock`.
+- It runs as you, never as root. It writes two files: your settings, `~/.config/heartbii/config.toml`, and an empty lock file, `~/Library/Application Support/heartbii/heartbii.lock`.
 - The lid flag is an undocumented macOS interface. A macOS update can change or remove it.
 
 ## Known limits
@@ -273,15 +288,14 @@ The hold is a `/usr/bin/caffeinate` child process that is tied to heartbii, so i
 - Any change inside a watched folder counts as work, whatever made it.
 - A process whose first argument has the name of an agent, for example `vim pi`, is counted as that agent.
 - An agent that uses 5% CPU or more at an idle prompt never looks idle. This has not been measured.
-- Menu choices are not saved. After a restart, heartbii is back at the settings file.
 
 ## Troubleshooting
 
-**The screen went dark and locked while an agent worked.** The display slept, the Mac did not. Tick **Keep display on** if you want the screen lit.
+**The screen went dark and locked while an agent worked.** The display slept, the Mac did not. Switch **Keep display on** on if you want the screen lit.
 
-**I picked a mode, but the icon stays on the resting beat.** Read the first line of the menu. On battery at 20% or less, heartbii lets the Mac sleep in every mode.
+**I picked a mode, but the icon stays on the resting beat.** Read the reason in the panel. On battery at 20% or less, heartbii lets the Mac sleep in every mode.
 
-**The Mac slept when I closed the lid.** **Stay awake with lid closed** was not ticked, or the icon showed the resting beat. The option is off after every restart unless the settings file has `lid = true`.
+**The Mac slept when I closed the lid.** **Stay awake with lid closed** was off, or the icon showed the resting beat.
 
 **The Mac never sleeps.** Run `heartbii status` to see which agent looks busy, and by which rule. Then check what else holds the Mac awake:
 
@@ -304,7 +318,7 @@ pmset -g log | grep -E "Entering Sleep|Wake from" | tail
 
 ## Uninstall
 
-Quit heartbii from its menu, so that it clears the lid flag. Remove it from Login Items if you added it. Then:
+Quit heartbii, so that it clears the lid flag. Remove it from Login Items if you added it. Then:
 
 ```sh
 rm -rf /Applications/heartbii.app ~/.config/heartbii ~/Library/Application\ Support/heartbii
@@ -324,7 +338,10 @@ Project layout:
 
 ```
 src/main.rs        # command line and the one-instance lock
-src/app.rs         # menu bar item, menu, the 10-second loop
+src/app.rs         # menu bar item, right-click menu, the event loop
+src/ui/mod.rs      # shared AppKit controls and messages
+src/ui/panel.rs    # the panel under the icon
+src/ui/agents.rs   # the Agents window
 src/config.rs      # settings file
 src/default.toml   # built-in settings
 src/probe.rs       # agent activity, battery and heat readings
@@ -335,4 +352,7 @@ src/icon.rs        # the menu bar icon, drawn in code
 src/types.rs       # shared types
 tests/guard.rs     # lid guard process test
 scripts/bundle.sh  # builds and signs the app
+docs/gui.md        # why the windows look and work as they do
 ```
+
+In a debug build, `HEARTBII_OPEN=1` opens the panel at start, `HEARTBII_OPEN=agents` opens the Agents window, and `HEARTBII_SHOT=file.png` draws the open one to a file.
