@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Homebrew formula renders
+        run: |
+          for t in aarch64 x86_64; do echo "0000  x" > "$RUNNER_TEMP/heartbii-v0.0.0-$t-apple-darwin.tar.gz.sha256"; done
+          sh scripts/formula.sh v0.0.0 "$RUNNER_TEMP" > "$RUNNER_TEMP/heartbii.rb"
+          ruby -c "$RUNNER_TEMP/heartbii.rb"

@@ -1,5 +1,9 @@
 # heartbii
 
+[![CI](https://github.com/trickylab/heartbii/actions/workflows/ci.yml/badge.svg)](https://github.com/trickylab/heartbii/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/trickylab/heartbii)](https://github.com/trickylab/heartbii/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 > Keeps your Mac awake while AI coding agents work, and lets it sleep when they stop.
 
 Start a long agent run and walk away. heartbii is a macOS menu bar app that holds
@@ -33,6 +37,7 @@ also the signal a process sends to say that it is still alive.
 - [Troubleshooting](#troubleshooting)
 - [Uninstall](#uninstall)
 - [Development](#development)
+- [License](#license)
 
 ## Why heartbii?
 
@@ -64,29 +69,47 @@ Not checked yet:
 ## Requirements
 
 - macOS. Only 27.3 on Apple silicon has been tried.
-- To build: Rust 1.92 or newer and the Xcode Command Line Tools.
+- To build from source: Rust 1.92 or newer and the Xcode Command Line Tools.
 
 ## Install
 
-There is no release and no Homebrew formula yet. Build the app from a checkout of this repository:
+### Homebrew
 
 ```sh
+brew install trickylab/tap/heartbii
+brew services start heartbii
+```
+
+The second command starts heartbii now and at every login. To start it only when you want it, run `heartbii` in a terminal instead, and keep that terminal open.
+
+To update:
+
+```sh
+brew upgrade heartbii
+brew services restart heartbii
+```
+
+The app is signed ad hoc and is not notarized by Apple.
+
+### From source
+
+```sh
+git clone https://github.com/trickylab/heartbii
+cd heartbii
 scripts/bundle.sh                         # builds target/heartbii.app
 cp -R target/heartbii.app /Applications/
 open /Applications/heartbii.app
 ```
 
-The app is signed ad hoc and is not notarized, so build it on the Mac that will run it.
+To update, quit heartbii, delete `/Applications/heartbii.app`, and run the last three commands again. To start it at login, open System Settings, search for "Login Items", and add the app.
 
-To update, quit heartbii and run the same three commands again.
-
-To start it at login, open System Settings, search for "Login Items", and add `/Applications/heartbii.app`.
-
-The commands in this README use a short name. To get it, add this line to `~/.zshrc`:
+The commands in this README use a short name, which Homebrew installs. For a build from source, add this line to `~/.zshrc`:
 
 ```sh
 alias heartbii=/Applications/heartbii.app/Contents/MacOS/heartbii
 ```
+
+Use one of the two ways, not both. Only one heartbii runs at a time.
 
 ## Usage
 
@@ -214,6 +237,7 @@ Rules:
 ```sh
 heartbii status    # what each agent looks like right now, and the decision
 heartbii lid off   # clear the lid flag by hand
+heartbii --version
 ```
 
 `heartbii status` prints one line per agent, then the battery and heat readings, then the decision. A shortened example:
@@ -318,10 +342,19 @@ pmset -g log | grep -E "Entering Sleep|Wake from" | tail
 
 ## Uninstall
 
-Quit heartbii, so that it clears the lid flag. Remove it from Login Items if you added it. Then:
+With Homebrew:
 
 ```sh
-rm -rf /Applications/heartbii.app ~/.config/heartbii ~/Library/Application\ Support/heartbii
+brew services stop heartbii
+brew uninstall heartbii
+```
+
+For a build from source, quit heartbii, remove it from Login Items if you added it, and delete `/Applications/heartbii.app`.
+
+Both ways leave your settings. To delete them too:
+
+```sh
+rm -rf ~/.config/heartbii ~/Library/Application\ Support/heartbii
 ```
 
 ## Development
@@ -352,7 +385,14 @@ src/icon.rs        # the menu bar icon, drawn in code
 src/types.rs       # shared types
 tests/guard.rs     # lid guard process test
 scripts/bundle.sh  # builds and signs the app
+scripts/formula.sh # writes the Homebrew formula for a release
 docs/gui.md        # why the windows look and work as they do
 ```
 
 In a debug build, `HEARTBII_OPEN=1` opens the panel at start, `HEARTBII_OPEN=agents` opens the Agents window, and `HEARTBII_SHOT=file.png` draws the open one to a file.
+
+To release, set the version in `Cargo.toml`, run `cargo build` so that `Cargo.lock` follows, commit to `main`, and push a tag with the same version, for example `v0.1.1`. GitHub Actions then tests, builds for Apple silicon and Intel, publishes the release, and updates the formula in [trickylab/homebrew-tap](https://github.com/trickylab/homebrew-tap).
+
+## License
+
+[MIT](LICENSE)

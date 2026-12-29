@@ -27,11 +27,14 @@ fn main() {
             app::run(cfg, err)
         }
         ["status"] => status(),
+        ["--version"] => println!("heartbii {}", env!("CARGO_PKG_VERSION")),
         ["lid", "hold"] => lid::hold(),
         ["lid", "off"] => {
             // Clearing the flag under a running app would sleep a closed Mac at once.
             if lock_file().as_ref().is_ok_and(already_running) {
-                println!("heartbii is running: untick \"Stay awake with lid closed\" in its menu.");
+                println!(
+                    "heartbii is running: switch off \"Stay awake with lid closed\" in its panel."
+                );
             } else if lid::external_display() {
                 println!(
                     "External display connected: macOS keeps the lid flag itself. Nothing changed."
@@ -42,7 +45,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: heartbii [status | lid hold | lid off]");
+            eprintln!("usage: heartbii [status | lid hold | lid off | --version]");
             std::process::exit(2);
         }
     }
