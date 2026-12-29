@@ -1,4 +1,4 @@
-# Copy this file to ~/.config/heartbii/config.toml to change these settings.
+# The built-in settings. Your own changes go to ~/.config/heartbii/config.toml.
 # "off", "always" (never sleep) or "agents" (awake only while an agent below works).
 mode = "agents"
 # Stay awake with the lid closed.
@@ -14,28 +14,107 @@ battery_floor = 20
 name = "opencode"
 watch = ["~/.local/share/opencode/opencode.db", "~/.local/share/opencode/opencode.db-wal"]
 process = "opencode"
-enabled = true
 
 [[agent]]
 name = "Claude Code"
 watch = ["~/.claude/projects"]
 process = "claude"
-enabled = true
-
-[[agent]]
-name = "pi"
-watch = ["~/.pi/agent/sessions"]
-process = "pi"
-enabled = true
-
-[[agent]]
-name = "agy"
-watch = ["~/.gemini/antigravity-cli/conversations"]
-process = "agy"
-enabled = true
 
 [[agent]]
 name = "Codex"
 watch = ["~/.codex/sessions"]
 process = "codex"
+
+[[agent]]
+name = "pi"
+watch = ["~/.pi/agent/sessions"]
+process = "pi"
+
+[[agent]]
+name = "agy"
+watch = ["~/.gemini/antigravity-cli/conversations"]
+process = "agy"
+
+[[agent]]
+name = "Gemini CLI"
+watch = ["~/.gemini/tmp"]
+process = "gemini"
+
+[[agent]]
+name = "Copilot CLI"
+watch = ["~/.copilot/session-state"]
+process = "copilot"
+
+[[agent]]
+name = "Cursor CLI"
+watch = ["~/.cursor/projects"]
+process = "cursor-agent"
+
+[[agent]]
+name = "Factory Droid"
+watch = ["~/.factory/sessions"]
+process = "droid"
+
+[[agent]]
+name = "Goose"
+watch = ["~/.local/share/goose/sessions"]
+process = "goose"
+
+[[agent]]
+name = "Qwen Code"
+watch = ["~/.qwen/projects"]
+process = "qwen"
+
+[[agent]]
+name = "Kilo"
+watch = ["~/.local/share/kilo/kilo.db", "~/.local/share/kilo/kilo.db-wal"]
+process = "kilo"
+
+[[agent]]
+name = "Kiro CLI"
+watch = ["~/.kiro/sessions/cli", "~/Library/Application Support/kiro-cli"]
+process = "kiro-cli"
+
+[[agent]]
+name = "Cline"
+watch = ["~/.cline/data/sessions"]
+process = "cline"
+
+[[agent]]
+name = "Mistral Vibe"
+watch = ["~/.vibe/logs/session"]
+process = "vibe"
+
+[[agent]]
+name = "Grok Build"
+watch = ["~/.grok/sessions", "~/.grok/agent-host/sessions"]
+process = "grok"
+
+# These three keep no session files in one known place, so only their CPU use counts.
+[[agent]]
+name = "Amp"
+watch = []
+process = "amp"
+
+[[agent]]
+name = "Aider"
+watch = []
+process = "aider"
+
+[[agent]]
+name = "Crush"
+watch = []
+process = "crush"
+
+# These two can run in the background all day, so they start switched off.
+[[agent]]
+name = "Hermes"
+watch = ["~/.hermes/state.db", "~/.hermes/state.db-wal", "~/.hermes/sessions"]
+process = "hermes"
+enabled = false
+
+[[agent]]
+name = "OpenClaw"
+watch = ["~/.openclaw/agents"]
+process = "openclaw"
 enabled = false
