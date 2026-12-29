@@ -1,11 +1,11 @@
 use tray_icon::Icon;
 
-const W: usize = 44;
+pub const W: usize = 44;
 const H: usize = 36;
 /// Half the stroke width, in pixels. The canvas shows at half size, so 1.8 gives a 1.8 pt line.
-const R: f32 = 1.8;
+pub const R: f32 = 1.8;
 
-const BEAT: &[(f32, f32)] = &[
+pub const BEAT: &[(f32, f32)] = &[
     (4.0, 19.0),
     (10.5, 19.0),
     (14.5, 24.0),
@@ -14,7 +14,7 @@ const BEAT: &[(f32, f32)] = &[
     (31.5, 19.0),
     (40.0, 19.0),
 ];
-const REST: &[(f32, f32)] = &[
+pub const REST: &[(f32, f32)] = &[
     (4.0, 19.0),
     (15.0, 19.0),
     (17.5, 21.5),

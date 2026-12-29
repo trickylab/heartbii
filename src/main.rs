@@ -6,6 +6,7 @@ mod lid;
 mod policy;
 mod probe;
 mod types;
+mod ui;
 
 use std::fs::File;
 
@@ -52,14 +53,10 @@ fn status() {
     if let Some(e) = err {
         println!("config error: {e}");
     }
-    // The app skips agents that cannot change its decision; this report looks at all of them.
-    let mut all = cfg.clone();
-    all.mode = types::Mode::Agents;
-    all.agent.iter_mut().for_each(|agent| agent.enabled = true);
-    let snap = probe::Prober::new().snapshot(&all);
+    let snap = probe::Prober::new().snapshot_all(&cfg);
     for (agent, state) in cfg.agent.iter().zip(&snap.agents) {
         println!(
-            "{:<12} {:<3} idle={:?} why={} {}",
+            "{:<14} {:<3} idle={:?} why={} {}",
             agent.name,
             if agent.enabled { "on" } else { "off" },
             state.idle_secs,

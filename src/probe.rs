@@ -60,6 +60,14 @@ impl Prober {
         }
     }
 
+    /// Like `snapshot`, but looks at every agent, also the ones that cannot change the decision.
+    pub fn snapshot_all(&mut self, cfg: &Config) -> Snapshot {
+        let mut all = cfg.clone();
+        all.mode = Mode::Agents;
+        all.agent.iter_mut().for_each(|agent| agent.enabled = true);
+        self.snapshot(&all)
+    }
+
     fn agent_state(&mut self, agent: &AgentCfg, rows: &[PsRow], now: SystemTime) -> AgentState {
         let file = agent
             .watch
@@ -99,6 +107,29 @@ impl Prober {
             detail,
         }
     }
+}
+
+/// True when a watched path of `agent` exists, or its command is in a common install folder.
+/// An app started from Finder does not get the PATH of the shell, so PATH alone is not enough.
+pub fn on_this_mac(agent: &AgentCfg) -> bool {
+    let folders = [
+        "~/.local/bin",
+        "~/.bun/bin",
+        "~/.cargo/bin",
+        "~/.npm-global/bin",
+        "~/bin",
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ];
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    agent.watch.iter().any(|watch| expand_home(watch).exists())
+        || agent.process.as_deref().is_some_and(|name| {
+            folders
+                .iter()
+                .map(|f| expand_home(f))
+                .chain(std::env::split_paths(&path))
+                .any(|f| f.join(name).is_file())
+        })
 }
 
 fn command_output(program: &str, args: &[&str]) -> String {
@@ -252,6 +283,22 @@ mod tests {
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn an_agent_is_on_this_mac_by_path_or_by_command() {
+        let dir = temp("found");
+        let mut agent = config(vec![dir.to_string_lossy().into_owned()])
+            .agent
+            .remove(0);
+        assert!(on_this_mac(&agent));
+        agent.watch = vec![dir.join("absent").to_string_lossy().into_owned()];
+        assert!(!on_this_mac(&agent));
+        agent.process = Some("sh".into());
+        assert!(on_this_mac(&agent));
+        agent.process = Some("no-such-command-here".into());
+        assert!(!on_this_mac(&agent));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

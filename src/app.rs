@@ -3,62 +3,82 @@ use crate::icon;
 use crate::lid;
 use crate::policy;
 use crate::probe::Prober;
-use crate::types::{Config, Decision, Mode};
+use crate::types::{Config, Decision, Snapshot};
+use crate::ui::panel::{Panel, View};
+use crate::ui::{Msg, Target, MODES};
+use objc2::MainThreadMarker;
 use std::process::Command;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tao::event::{Event, StartCause};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
 use tray_icon::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::TrayIconBuilder;
+use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-pub fn run(mut cfg: Config, cfg_err: Option<String>) -> ! {
-    let mut event_loop = EventLoopBuilder::<MenuEvent>::with_user_event().build();
-    event_loop.set_activation_policy(ActivationPolicy::Accessory);
-    let proxy = std::sync::Mutex::new(event_loop.create_proxy());
-    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event| {
-        if let Ok(proxy) = proxy.lock() {
-            let _ = proxy.send_event(event);
+/// A request for one look at the agents.
+struct Look {
+    cfg: Config,
+    /// Version of the agent list in `cfg`.
+    version: u64,
+    /// Look at every agent, for an open window.
+    all: bool,
+}
+
+/// Looks at the agents on a thread of its own: one look takes long enough to make a slider stutter.
+fn start_looking(proxy: EventLoopProxy<Msg>) -> mpsc::Sender<Look> {
+    let (sender, receiver) = mpsc::channel::<Look>();
+    std::thread::spawn(move || {
+        let mut prober = Prober::new();
+        while let Ok(mut look) = receiver.recv() {
+            // Only the newest request matters.
+            while let Ok(newer) = receiver.try_recv() {
+                look = newer;
+            }
+            let snap = if look.all {
+                prober.snapshot_all(&look.cfg)
+            } else {
+                prober.snapshot(&look.cfg)
+            };
+            if proxy.send_event(Msg::Seen(look.version, snap)).is_err() {
+                return;
+            }
         }
-    })));
+    });
+    sender
+}
+
+pub fn run(mut cfg: Config, mut error: Option<String>) -> ! {
+    let mut event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
+    event_loop.set_activation_policy(ActivationPolicy::Accessory);
+    let proxy = event_loop.create_proxy();
+    let shared = Arc::new(Mutex::new(proxy.clone()));
+    let send = move |msg: Msg| {
+        if let Ok(proxy) = shared.lock() {
+            let _ = proxy.send_event(msg);
+        }
+    };
+    let on_menu = send.clone();
+    MenuEvent::set_event_handler(Some(Arc::new(move |event| on_menu(Msg::Menu(event)))));
+    TrayIconEvent::set_event_handler(Some(move |event| {
+        let up = MouseButtonState::Up;
+        if matches!(event, TrayIconEvent::Click { button: MouseButton::Left, button_state, .. } if button_state == up)
+        {
+            send(Msg::Icon);
+        }
+    }));
 
     let status = MenuItem::new("Starting", false, None);
-    let modes = [
-        (Mode::Off, "Off"),
-        (Mode::Always, "Always awake"),
-        (Mode::Agents, "Awake while agents work"),
-    ]
-    .map(|(mode, text)| (mode, CheckMenuItem::new(text, true, cfg.mode == mode, None)));
-    let agents: Vec<CheckMenuItem> = cfg
-        .agent
-        .iter()
-        .map(|agent| CheckMenuItem::new(&agent.name, true, agent.enabled, None))
-        .collect();
-    let lid = CheckMenuItem::new("Stay awake with lid closed", true, cfg.lid, None);
-    let display = CheckMenuItem::new("Keep display on", true, cfg.display, None);
+    let modes =
+        MODES.map(|(mode, text)| (mode, CheckMenuItem::new(text, true, cfg.mode == mode, None)));
     let quit = MenuItem::new("Quit", true, None);
-
     let menu = Menu::new();
     let add = |item: &dyn IsMenuItem| {
         let _ = menu.append(item);
     };
     add(&status);
-    if let Some(error) = &cfg_err {
-        eprintln!("heartbii: config error: {error}");
-        add(&MenuItem::new(
-            "Config error, using defaults (see README)",
-            false,
-            None,
-        ));
-    }
     add(&PredefinedMenuItem::separator());
-    add(&MenuItem::new("Mode", false, None));
     modes.iter().for_each(|(_, item)| add(item));
-    add(&MenuItem::new("Agents", false, None));
-    agents.iter().for_each(|item| add(item));
-    add(&PredefinedMenuItem::separator());
-    add(&lid);
-    add(&display);
     add(&PredefinedMenuItem::separator());
     add(&quit);
 
@@ -71,16 +91,26 @@ pub fn run(mut cfg: Config, cfg_err: Option<String>) -> ! {
             lid::release()
         }
     }));
-    let mut prober = Prober::new();
+
+    let mtm = MainThreadMarker::new().expect("run is called on the main thread");
+    let target = Target::new(proxy.clone(), mtm);
+    let looks = start_looking(proxy);
     let mut tray = None;
-    let mut shown_awake = false;
+    let mut panel: Option<Panel> = None;
+    let mut panel_closed = Instant::now() - Duration::from_secs(1);
+    let mut snap: Option<Snapshot> = None;
+    let version = 0u64;
+    let (mut awake, mut text) = (false, String::from("Starting"));
+    let mut next_look = Instant::now();
 
     event_loop.run(move |event, _, control_flow| {
+        let mut changed = false;
         match event {
             // AppKit allows a status item only once the loop runs.
             Event::NewEvents(StartCause::Init) => {
                 match TrayIconBuilder::new()
                     .with_menu(Box::new(menu.clone()))
+                    .with_menu_on_left_click(false)
                     .with_icon_templated(icon::icon(false))
                     .build()
                 {
@@ -90,43 +120,146 @@ pub fn run(mut cfg: Config, cfg_err: Option<String>) -> ! {
                         std::process::exit(1);
                     }
                 }
+                #[cfg(debug_assertions)]
+                if std::env::var_os("HEARTBII_OPEN").is_some() {
+                    next_look = Instant::now() + Duration::from_millis(800);
+                }
             }
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {}
-            Event::UserEvent(click) => {
-                if click.id() == quit.id() {
+            Event::UserEvent(msg) => match msg {
+                Msg::Seen(seen, new) if seen == version => {
+                    #[cfg(debug_assertions)]
+                    if snap.is_none() && std::env::var_os("HEARTBII_OPEN").is_some() {
+                        let _ = target_proxy(&target).send_event(Msg::Icon);
+                    }
+                    snap = Some(new);
+                }
+                Msg::Seen(..) => next_look = Instant::now(),
+                Msg::Menu(click) if click.id() == quit.id() => {
                     // Dropping the hold stops caffeinate and lets the guard clear the lid flag.
                     hold.take();
                     *control_flow = ControlFlow::Exit;
                     return;
                 }
-                if let Some((mode, _)) = modes.iter().find(|(_, item)| click.id() == item.id()) {
-                    cfg.mode = *mode;
+                Msg::Quit => {
+                    hold.take();
+                    *control_flow = ControlFlow::Exit;
+                    return;
                 }
-                // A click toggles the check mark itself; the mode group must stay one-of-three.
-                modes
-                    .iter()
-                    .for_each(|(mode, item)| item.set_checked(cfg.mode == *mode));
-                for (agent, item) in cfg.agent.iter_mut().zip(&agents) {
-                    agent.enabled = item.is_checked();
+                Msg::Menu(click) => {
+                    if let Some((mode, _)) = modes.iter().find(|(_, item)| click.id() == item.id())
+                    {
+                        cfg.mode = *mode;
+                        changed = true;
+                    }
                 }
-                cfg.lid = lid.is_checked();
-                cfg.display = display.is_checked();
-            }
+                Msg::Icon => {
+                    let button = tray
+                        .as_ref()
+                        .and_then(|t| t.ns_status_item())
+                        .and_then(|item| item.button(mtm));
+                    if let Some(open) = &panel {
+                        open.close();
+                    } else if let (Some(button), true) =
+                        (button, panel_closed.elapsed() > Duration::from_millis(300))
+                    {
+                        // A click on the icon closes an open panel by itself, so a fresh close is not a wish to open.
+                        let empty = Snapshot::default();
+                        let view = View {
+                            cfg: &cfg,
+                            snap: snap.as_ref().unwrap_or(&empty),
+                            awake,
+                            status: &text,
+                            error: error.as_deref(),
+                        };
+                        panel = Some(Panel::open(&view, &button, &target, mtm));
+                        next_look = Instant::now();
+                    }
+                }
+                Msg::PanelClosed => {
+                    panel = None;
+                    panel_closed = Instant::now();
+                }
+                Msg::Mode(mode) => {
+                    changed = cfg.mode != mode;
+                    cfg.mode = mode;
+                }
+                Msg::Lid(on) => {
+                    changed = cfg.lid != on;
+                    cfg.lid = on;
+                }
+                Msg::Display(on) => {
+                    changed = cfg.display != on;
+                    cfg.display = on;
+                }
+                Msg::Idle(minutes) => {
+                    changed = cfg.idle_minutes != minutes;
+                    cfg.idle_minutes = minutes;
+                }
+                Msg::Floor(percent) => {
+                    changed = cfg.battery_floor != percent;
+                    cfg.battery_floor = percent;
+                }
+                Msg::Agent(index, on) => {
+                    if let Some(agent) = cfg.agent.get_mut(index) {
+                        changed = agent.enabled != on;
+                        agent.enabled = on;
+                    }
+                }
+                Msg::Edit => {}
+            },
             _ => return,
         }
 
-        let decision = policy::decide(&cfg, &prober.snapshot(&cfg));
-        let problem = hold.as_mut().and_then(|hold| hold.apply(&decision).err());
-        let (awake, text) = shown(&decision, problem);
-        status.set_text(&text);
-        if let Some(tray) = &tray {
-            if shown_awake != awake {
-                shown_awake = awake;
-                let _ = tray.set_icon_templated(Some(icon::icon(shown_awake)));
+        if changed {
+            error = crate::config::save(&cfg)
+                .err()
+                .map(|e| format!("Settings not saved: {e}"));
+            next_look = Instant::now();
+        }
+        if let Some(snap) = &snap {
+            let decision = policy::decide(&cfg, snap);
+            let problem = hold.as_mut().and_then(|hold| hold.apply(&decision).err());
+            let was = awake;
+            (awake, text) = shown(&decision, problem);
+            status.set_text(&text);
+            // A click toggles the check mark itself; the group must stay one-of-three.
+            modes
+                .iter()
+                .for_each(|(mode, item)| item.set_checked(cfg.mode == *mode));
+            if let (Some(tray), true) = (&tray, was != awake) {
+                let _ = tray.set_icon_templated(Some(icon::icon(awake)));
+            }
+            if let Some(panel) = &panel {
+                panel.update(&View {
+                    cfg: &cfg,
+                    snap,
+                    awake,
+                    status: &text,
+                    error: error.as_deref(),
+                });
+                #[cfg(debug_assertions)]
+                if let Ok(path) = std::env::var("HEARTBII_SHOT") {
+                    panel.shot(&path);
+                }
             }
         }
-        *control_flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_secs(10));
+        if Instant::now() >= next_look {
+            let _ = looks.send(Look {
+                cfg: cfg.clone(),
+                version,
+                all: panel.is_some(),
+            });
+            next_look = Instant::now() + Duration::from_secs(if panel.is_some() { 2 } else { 10 });
+        }
+        *control_flow = ControlFlow::WaitUntil(next_look);
     })
+}
+
+#[cfg(debug_assertions)]
+fn target_proxy(target: &Target) -> &EventLoopProxy<Msg> {
+    use objc2::DefinedClass;
+    target.ivars()
 }
 
 /// What the menu shows: a hold that failed must not look like a hold.

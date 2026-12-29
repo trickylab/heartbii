@@ -8,3 +8,11 @@ tray-icon = "0.29"
 tao = "0.38"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
