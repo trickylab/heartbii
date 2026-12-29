@@ -559,6 +559,8 @@ impl Agents {
             )
         };
         unsafe { window.setReleasedWhenClosed(false) };
+        // AppKit keeps the animation object of each opened window, and its memory.
+        window.setAnimationBehavior(NSWindowAnimationBehavior::None);
         window.setTitle(ns_string!("Agents"));
         window.setContentView(Some(&page.view));
         // Only the list gains from more room, so the window grows in height alone.
