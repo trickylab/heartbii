@@ -4,25 +4,28 @@
 [![Release](https://img.shields.io/github/v/release/trickylab/heartbii)](https://github.com/trickylab/heartbii/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> Keeps your Mac awake while AI coding agents work, and lets it sleep when they stop.
-
-Start a long agent run and walk away. heartbii is a macOS menu bar app that holds
-the Mac awake while a coding agent is working, and gives sleep back when the work
-ends. It can also hold the Mac awake with the lid closed. It knows 21 agents,
-among them opencode, Claude Code, Codex, Gemini CLI and Cursor CLI, and you can
-add your own.
-
-The name is a play on *heartbeat*: the icon is a pulse line, and a heartbeat is
-also the signal a process sends to say that it is still alive.
+> Keeps your Mac awake while AI coding agents work, even with the lid closed, and lets it sleep when they stop.
 
 <p align="center">
-  <img src="docs/icon.png" alt="The heartbii menu bar icon in its two states, on a light and on a dark menu bar" width="380">
+  <img src="docs/demo.gif" alt="The heartbii panel. opencode and Claude Code work and the Mac stays awake. Then both go idle and the Mac may sleep." width="420">
 </p>
-<p align="center"><em>Left: holding the Mac awake. Right: the Mac may sleep.</em></p>
+<p align="center"><em>The panel, with sample data.</em></p>
+
+```sh
+brew install trickylab/tap/heartbii
+brew services start heartbii
+```
+
+Then click the pulse line in the menu bar. To close the lid while an agent works, switch on **Stay awake with lid closed** first.
+
+heartbii needs no admin password, runs nothing as root, and adds no hooks to your agents. It knows 21 agents, among them opencode, Claude Code, Codex, Gemini CLI and Cursor CLI, and you can add your own.
+
+This is an early version. [Status](#status) lists what has been tested, and [How it compares](#how-it-compares) says when another app is the better choice.
 
 ## Contents
 
 - [Why heartbii?](#why-heartbii)
+- [How it compares](#how-it-compares)
 - [Status](#status)
 - [Requirements](#requirements)
 - [Install](#install)
@@ -43,10 +46,31 @@ also the signal a process sends to say that it is still alive.
 
 - **It follows your agents.** A plain keep-awake tool holds the Mac awake until you switch it off. heartbii holds it only while an agent that is switched on shows work, and for 5 minutes after.
 - **Lid closed too.** One switch keeps the Mac awake with the lid closed, with no admin password and no helper that runs as root.
+- **Nothing to set up in your agents.** It looks at the files an agent writes and at its CPU use. You add an agent by its folder or its command name.
 - **It gives up before the battery does.** On battery at 20% or less, or when the Mac runs hot, it lets the Mac sleep.
 - **It says why.** The panel names the reason, for example `opencode working, 12s ago`, and shows the state of each agent.
 - **It stays out of your files.** It reads file times, never file contents, and it makes no network connections.
-- **It is small.** One 1.4 MB binary, native AppKit, no Dock icon. It uses about 13 MB of memory in the menu bar and about 29 MB with a window open. It checks every 10 seconds.
+- **It is small.** One 1.4 MB binary, native AppKit, no Dock icon. It uses about 15 MB of memory after start, and about 30 MB once you have opened a window. It checks every 10 seconds.
+
+## How it compares
+
+Other apps keep a Mac awake for coding agents too. These come closest, as of December 2026:
+
+| | heartbii | [Snoozy](https://github.com/ruban-24/snoozy) | [Vigil](https://appsbymo.app/vigil) | [ClamDown](https://github.com/delef/ClamDown) |
+| --- | --- | --- | --- | --- |
+| Price | free, MIT | free, Apache 2.0 | $9.99, 7-day trial | free, Apache 2.0 |
+| Lets the Mac sleep when the agents stop | yes | yes | yes | no, it has a switch and a timer |
+| How it sees that an agent works | file times and CPU use | hooks in each agent | transcripts and CPU use, hooks for Claude Code | it does not look at agents |
+| Agents | 21, and any you add | 9 | 13, and any app | any |
+| Works with the lid closed | yes | yes | yes | yes |
+| Helper that runs as root | no | yes | yes | yes |
+| Sees that an agent waits for you | no | for most agents | for Claude Code | no |
+| Notifications | no | Mac and phone | iPhone | when it switches itself off |
+| Notarized by Apple | no | yes | yes | yes |
+
+heartbii only sees that files change or that a process uses CPU. It cannot tell an agent that waits for your answer from one that is done, and in both cases the Mac may sleep after 5 minutes. If you want to hear that an agent needs you, use Snoozy or Vigil. ClamDown also drives the fans, which helps when a closed Mac runs hot. heartbii fits when you want no root helper and no hooks, or when your agent is not on the other lists.
+
+`caffeinate -i` stops idle sleep, but closing the lid still puts the Mac to sleep. [Amphetamine](https://apps.apple.com/us/app/amphetamine/id937984704) can handle the lid, and holds the Mac awake by a switch, a timer or a trigger such as CPU use. Neither looks at what an agent is doing.
 
 ## Status
 
@@ -58,6 +82,7 @@ Checked on that Mac:
 - With **Stay awake with lid closed** on, the Mac stays awake with the lid closed on battery. This was tested for 7 seconds. With the option off, the Mac sleeps at once.
 - On low battery, heartbii drops the hold. This was seen at 11%, with `Sleep allowed: battery at 11%` as the reason.
 - After `kill -9`, both helper processes exit within 3 seconds.
+- Installed with Homebrew and started with `brew services`, heartbii comes back after a restart of the Mac.
 
 Not checked yet:
 
@@ -65,6 +90,7 @@ Not checked yet:
 - The lid closed for longer than 7 seconds, and connecting or disconnecting the charger or a display while the lid is closed.
 - Detection of every agent except opencode. Their folders and process names come from documentation and package files, not from a test.
 - The heat limit under real heat.
+- The app on an Intel Mac. The tests pass on one, but the app itself has not been opened there.
 
 ## Requirements
 
@@ -143,9 +169,16 @@ An agent is listed under **On this Mac** when one of its watched paths exists, o
 
 ### The icon
 
+<p align="center">
+  <img src="docs/icon.png" alt="The heartbii menu bar icon in its two states, on a light and on a dark menu bar" width="380">
+</p>
+<p align="center"><em>Left: holding the Mac awake. Right: the Mac may sleep.</em></p>
+
 A tall heartbeat spike means heartbii is holding the Mac awake. A small resting beat means the Mac may sleep.
 
 heartbii checks every 10 seconds, every 2 seconds while a window is open, and after each change. After you start an agent, wait for the tall spike before you close the lid.
+
+The name is a play on *heartbeat*: the icon is a pulse line, and a heartbeat is also the signal a process sends to say that it is still alive.
 
 ### The status line
 
