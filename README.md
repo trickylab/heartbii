@@ -61,7 +61,7 @@ Other apps keep a Mac awake for coding agents too. These come closest, as of Dec
 | Price | free, MIT | free, Apache 2.0 | $9.99, 7-day trial | free, Apache 2.0 |
 | Lets the Mac sleep when the agents stop | yes | yes | yes | no, it has a switch and a timer |
 | How it sees that an agent works | file times and CPU use | hooks in each agent | transcripts and CPU use, hooks for Claude Code | it does not look at agents |
-| Agents | 21, and any you add | 9 | 13, and any app | any |
+| Agents | 21, and any you add | 9, and any command you start with `snoozy hold` | 13, and any app | any |
 | Works with the lid closed | yes | yes | yes | yes |
 | Helper that runs as root | no | yes | yes | yes |
 | Sees that an agent waits for you | no | for most agents | for Claude Code | no |
