@@ -254,8 +254,8 @@ impl<'a> Page<'a> {
         set_on(&switch, on);
         self.wire(&switch, tag, name);
         let w = switch.intrinsicContentSize().width;
-        // A mini switch draws 36 points wide at the left of a wider frame.
-        self.put(&switch, right - 36.0, y, w, row);
+        // A mini switch draws 36 points wide in the middle of a wider frame.
+        self.put(&switch, right - (w + w.min(36.0)) / 2.0, y, w, row);
         switch
     }
 
