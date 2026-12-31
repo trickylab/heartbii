@@ -418,7 +418,7 @@ src/icon.rs        # the menu bar icon, drawn in code
 src/types.rs       # shared types
 tests/guard.rs     # lid guard process test
 scripts/bundle.sh  # builds and signs the app
-scripts/formula.sh # writes the Homebrew formula for a release
+scripts/formula.sh # packs the Homebrew bottles and writes the formula
 docs/gui.md        # why the windows look and work as they do
 ```
 

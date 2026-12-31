@@ -20,8 +20,20 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      - name: Homebrew formula renders
+      - name: Homebrew installs the bottle
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
-          for t in aarch64 x86_64; do echo "0000  x" > "$RUNNER_TEMP/heartbii-v0.0.0-$t-apple-darwin.tar.gz.sha256"; done
-          sh scripts/formula.sh v0.0.0 "$RUNNER_TEMP" > "$RUNNER_TEMP/heartbii.rb"
-          ruby -c "$RUNNER_TEMP/heartbii.rb"
+          version=$(cargo pkgid) version=${version##*[#@]}
+          scripts/bundle.sh
+          mkdir dist
+          for t in aarch64 x86_64; do tar -czf "dist/heartbii-v$version-$t-apple-darwin.tar.gz" -C target heartbii.app -C .. LICENSE README.md; done
+          # Not with brew tap-new: a tap made that way refuses bottles without an attestation.
+          tap=$(brew --repository)/Library/Taps/local/homebrew-test
+          mkdir -p "$tap"
+          sh scripts/formula.sh "v$version" dist | sed "s#https://github.com/.*/v$version#file://$PWD/dist#" > "$tap/heartbii.rb"
+          brew install local/test/heartbii
+          keg=$(brew --prefix)/opt/heartbii
+          jq -e .poured_from_bottle "$keg/INSTALL_RECEIPT.json"
+          codesign --verify --strict "$keg/heartbii.app"
+          test "$(heartbii --version)" = "heartbii $version"
